@@ -13,7 +13,7 @@ A CPU-optimized Python **ONNX Text-to-Speech runtime** built for Docker that exp
 - **Works Offline Out-of-the-Box**: Includes [`voices/en_US-lessac-low.onnx`](voices/en_US-lessac-low.onnx) (~63 MB) committed directly in the repo so synthesis works immediately after `git clone`.
 - **Auto-Discovery & Hot Reload**: Mount custom voices into `/voices` without hiding the bundled voice; reload at runtime via `POST /voices/reload`.
 - **INT8 Quantization**: Shrink Piper or Tiny-TTS ONNX models by ~65–70% with [`scripts/quantize_onnx.py`](scripts/quantize_onnx.py).
-- **Local Voice Training Pipeline**: Step-by-step WSL2/Linux GPU guide ([`docs/TRAINING.md`](docs/TRAINING.md)) tuned for 8 GB VRAM GPUs (e.g., RTX 3060 Ti).
+- **Local Voice Training Pipeline**: Step-by-step WSL2/Linux GPU guide ([`docs/TRAINING.md`](docs/TRAINING.md)) tuned for 8 GB+ VRAM GPUs.
 
 ---
 
@@ -117,6 +117,6 @@ onnx-tts serve
 
 ## Documentation
 
-- [**Custom Voice Training Guide (WSL2 / RTX 3060 Ti 8GB)**](docs/TRAINING.md) — Dataset preparation, fine-tuning `piper1-gpl`, ONNX export, INT8 quantization, and Tiny-TTS split export.
+- [**Custom Voice Training Guide (WSL2 / Linux GPU)**](docs/TRAINING.md) — Dataset preparation, fine-tuning `piper1-gpl`, ONNX export, INT8 quantization, and Tiny-TTS split export.
 - [**API & Protocol Reference**](docs/API.md) — Wyoming events, HTTP REST endpoints, CLI flags, and voice config schemas.
 - [**Deployment & Operations Guide**](docs/DEPLOYMENT.md) — Home Assistant setup, CPU thread-tuning (`ORT_INTRA_OP_THREADS`), volume layouts, and CI/CD details.

@@ -1,8 +1,8 @@
 # Custom Voice Training Guide (WSL2 / Linux GPU)
 
-This guide walks through training your own custom voice locally on **WSL2 (Ubuntu 22.04/24.04)** or native **Linux** with an **8 GB VRAM NVIDIA GPU** (e.g., RTX 3060 Ti) and **24 GB system RAM**, exporting it to ONNX, optionally quantizing it to **INT8** (~70% smaller), and running it in `onnx-tts`.
+This guide walks through training your own custom voice locally on **WSL2 (Ubuntu 22.04/24.04)** or native **Linux** with an **8 GB+ VRAM NVIDIA GPU** and **16 GB+ system RAM**, exporting it to ONNX, optionally quantizing it to **INT8** (~70% smaller), and running it in `onnx-tts`.
 
-- **Recommended path**: Fine-tune **Piper** (`OHF-Voice/piper1-gpl`) from an existing checkpoint. With 15–30 minutes of clean speech, fine-tuning converges in ~2–4 hours on an RTX 3060 Ti.
+- **Recommended path**: Fine-tune **Piper** (`OHF-Voice/piper1-gpl`) from an existing checkpoint. With 15–30 minutes of clean speech, fine-tuning converges in ~2–4 hours on an 8 GB VRAM GPU.
 - **Alternative path**: See [Appendix: Training & Split-Exporting Tiny-TTS](#appendix-training--split-exporting-tiny-tts) for 44.1 kHz 4-file split models.
 
 ---
@@ -105,9 +105,9 @@ python -m piper.train fit \
   --ckpt_path ~/voice-training/base_ckpt/epoch=2164-step=1355540.ckpt
 ```
 
-#### Memory-Tuning Tips for 8 GB VRAM / 24 GB RAM
+#### Memory-Tuning Tips for 8 GB VRAM GPUs
 - Keep `--data.batch_size 16` (drop to `8` or `12` if you hit `CUDA out of memory`).
-- Keep `--trainer.precision 16-mixed` to cut VRAM usage nearly in half on RTX 3060 Ti Tensor Cores.
+- Keep `--trainer.precision 16-mixed` to cut VRAM usage nearly in half on NVIDIA Tensor Core GPUs.
 - If WSL2 RAM spikes during preprocessing/caching, pass `--data.num_workers 2` (or `4`).
 - Monitor loss and audio samples with TensorBoard:
   ```bash
