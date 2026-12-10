@@ -1,0 +1,90 @@
+name: CI Tests
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+      - main
+
+jobs:
+  test:
+    name: Unit & Integration Tests (Python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends espeak-ng libespeak-ng1 libsndfile1
+
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Bundled voice CLI smoke test
+        run: |
+          onnx-tts list-voices
+          onnx-tts speak --text "Hello from ONNX TTS continuous integration." --out /tmp/ci_smoke.wav
+          python -c "import wave; wf = wave.open('/tmp/ci_smoke.wav', 'rb'); assert wf.getframerate() == 16000; assert wf.getnframes() > 1000; print('WAV OK:', wf.getnframes(), 'frames @', wf.getframerate(), 'Hz')"
+
+  docker-check:
+    name: Docker Build & Runtime Health Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: onnx-tts:ci-test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify container /health and /synthesize
+        run: |
+          docker run -d --name onnx-tts-smoke -p 18000:8000 -p 11200:10200 onnx-tts:ci-test
+          ready=false
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != "true" ]; then
+            docker logs onnx-tts-smoke || true
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:18000/health
+          curl -fsS http://127.0.0.1:18000/voices
+          curl -fsS -X POST http://127.0.0.1:18000/synthesize \
+            -H "Content-Type: application/json" \
+            -d '{"text": "Docker runtime verification succeeded."}' \
+            --output /tmp/docker_smoke.wav
+          python3 -c "import wave; wf = wave.open('/tmp/docker_smoke.wav', 'rb'); assert wf.getframerate() == 16000; assert wf.getnframes() > 1000"
+
+      - name: Cleanup smoke container
+        if: always()
+        run: docker rm -f onnx-tts-smoke || true
