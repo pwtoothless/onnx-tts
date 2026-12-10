@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onnx-tts"
+version = "0.1.0"
+description = "CPU-optimized Python ONNX TTS runtime with Home Assistant Wyoming TCP and HTTP REST servers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "onnxruntime>=1.18.0",
+    "wyoming>=1.5.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "numpy>=1.26.0",
+    "soundfile>=0.12.1",
+    "cmudict>=1.0.32",
+]
+
+[project.optional-dependencies]
+quantize = [
+    "onnx>=1.16.0",
+]
+dev = [
+    "onnx>=1.16.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+]
+
+[project.scripts]
+onnx-tts = "onnx_tts.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

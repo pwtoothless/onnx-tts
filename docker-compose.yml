@@ -1,0 +1,29 @@
+services:
+  onnx-tts:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ghcr.io/pwtoothless/onnx-tts:latest
+    container_name: onnx-tts
+    restart: unless-stopped
+    ports:
+      - "10200:10200" # Wyoming TCP protocol (Home Assistant)
+      - "8000:8000"   # HTTP REST API
+    volumes:
+      # Place custom Piper (.onnx + .onnx.json) or Tiny-TTS (4-file folder) voices here
+      - ./custom_voices:/voices:ro
+    environment:
+      # Optional: pin a specific voice ID (e.g. your custom voice or en_US-lessac-low)
+      - DEFAULT_VOICE=en_US-lessac-low
+      - INCLUDE_BUNDLED_VOICES=true
+      # CPU threading tuning (match physical cores or 4)
+      - ORT_INTRA_OP_THREADS=4
+      - ORT_INTER_OP_THREADS=1
+      - ORT_EXECUTION_MODE=sequential
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
