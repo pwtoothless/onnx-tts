@@ -65,3 +65,22 @@ def test_registry_refresh_and_missing_voice(tmp_path: Path) -> None:
 
     with pytest.raises(VoiceNotFoundError):
         registry.resolve_voice_id("does_not_exist")
+
+
+def test_piper_language_normalization_for_espeak_variants(tmp_path: Path) -> None:
+    voices_dir = tmp_path / "voices"
+    create_toy_piper_model(voices_dir, "custom_rp_voice")
+    cfg_path = voices_dir / "custom_rp_voice.onnx.json"
+    import json
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg.pop("language", None)
+    cfg.pop("dataset", None)
+    cfg["audio"].pop("quality", None)
+    cfg["espeak"] = {"voice": "en-gb-x-rp"}
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    registry = VoiceRegistry(make_settings([voices_dir]))
+    meta = registry.get_metadata("custom_rp_voice")
+    assert meta.language == "en_GB"
+    assert meta.description == "Piper ONNX (custom_rp_voice)"

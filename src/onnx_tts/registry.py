@@ -15,7 +15,7 @@ from onnx_tts.engines.base import (
     VoiceMetadata,
     detect_quantized_name_or_model,
 )
-from onnx_tts.engines.piper import PiperOnnxEngine
+from onnx_tts.engines.piper import PiperOnnxEngine, build_piper_metadata
 from onnx_tts.engines.tiny_tts import TinyTtsSplitEngine, is_tiny_tts_dir
 
 logger = logging.getLogger(__name__)
@@ -52,35 +52,7 @@ class VoiceRegistry:
             )
             return None
 
-        audio_cfg = cfg.get("audio", {})
-        sample_rate = int(audio_cfg.get("sample_rate", 22050))
-        espeak_voice = str(cfg.get("espeak", {}).get("voice", "en-us"))
-        lang_cfg = cfg.get("language", {})
-        if isinstance(lang_cfg, dict):
-            language = str(lang_cfg.get("code") or espeak_voice or "en_US")
-        else:
-            language = str(lang_cfg or espeak_voice or "en_US")
-
-        speaker_id_map = {
-            str(k): int(v) for k, v in (cfg.get("speaker_id_map") or {}).items()
-        }
-        num_speakers = int(cfg.get("num_speakers", 1))
-        dataset = str(cfg.get("dataset", "")).strip()
-        quality = str(audio_cfg.get("quality", "")).strip()
-        parts = [p for p in (dataset, quality) if p]
-        description = f"Piper ONNX ({', '.join(parts)})" if parts else "Piper ONNX"
-
-        return VoiceMetadata(
-            id=voice_id,
-            engine="piper",
-            path=onnx_path,
-            language=language,
-            sample_rate=sample_rate,
-            speakers=speaker_id_map,
-            num_speakers=num_speakers,
-            quantized=detect_quantized_name_or_model(onnx_path),
-            description=description,
-        )
+        return build_piper_metadata(voice_id, onnx_path, cfg)
 
     def _read_tiny_tts_metadata(
         self, voice_id: str, model_dir: Path
