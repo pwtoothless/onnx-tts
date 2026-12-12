@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,73 @@ logger = logging.getLogger(__name__)
 _BOS = "^"
 _EOS = "$"
 _PAD = "_"
+_VOICE_LOCALE_RE = re.compile(r"^([a-z]{2,3})[_-]([A-Za-z]{2})(?:[_-]|$)")
+_ESPEAK_LOCALE_RE = re.compile(r"^([a-z]{2,3})-([a-z]{2})(?:-|$)")
+
+
+def _normalize_piper_language(
+    cfg: dict[str, Any], espeak_voice: str, voice_id: str
+) -> str:
+    """Resolve a clean Home Assistant / BCP-47 style locale code (e.g. en_GB, en_US)."""
+    lang_cfg = cfg.get("language", {})
+    raw_code = ""
+    if isinstance(lang_cfg, dict):
+        raw_code = str(lang_cfg.get("code") or "").strip()
+    elif lang_cfg:
+        raw_code = str(lang_cfg).strip()
+
+    if raw_code:
+        return raw_code
+
+    # Infer from voice_id prefix (e.g. en_GB-lessac_rp-low -> en_GB)
+    match_id = _VOICE_LOCALE_RE.match(voice_id.strip())
+    if match_id:
+        return f"{match_id.group(1).lower()}_{match_id.group(2).upper()}"
+
+    # Infer from espeak voice tag (e.g. en-gb-x-rp -> en_GB, en-us -> en_US)
+    cleaned_espeak = (espeak_voice or "").strip().lower()
+    match_espeak = _ESPEAK_LOCALE_RE.match(cleaned_espeak)
+    if match_espeak:
+        return f"{match_espeak.group(1)}_{match_espeak.group(2).upper()}"
+    if cleaned_espeak:
+        return cleaned_espeak.split("-")[0]
+    return "en_US"
+
+
+def build_piper_metadata(
+    voice_id: str, onnx_path: Path, cfg: dict[str, Any]
+) -> VoiceMetadata:
+    """Construct VoiceMetadata from a parsed Piper .onnx.json config."""
+    audio_cfg = cfg.get("audio", {})
+    sample_rate = int(audio_cfg.get("sample_rate", 22050))
+    espeak_voice = str(cfg.get("espeak", {}).get("voice", "en-us"))
+    language = _normalize_piper_language(cfg, espeak_voice, voice_id)
+
+    speaker_id_map = {
+        str(k): int(v) for k, v in (cfg.get("speaker_id_map") or {}).items()
+    }
+    num_speakers = int(cfg.get("num_speakers", 1))
+    dataset = str(cfg.get("dataset", "")).strip()
+    quality = str(audio_cfg.get("quality", "")).strip()
+    parts = [p for p in (dataset, quality) if p]
+    quantized = detect_quantized_name_or_model(onnx_path)
+    if parts:
+        label = ", ".join(parts)
+        description = f"Piper ONNX ({label}, INT8)" if quantized else f"Piper ONNX ({label})"
+    else:
+        description = f"Piper ONNX ({voice_id})"
+
+    return VoiceMetadata(
+        id=voice_id,
+        engine="piper",
+        path=onnx_path,
+        language=language,
+        sample_rate=sample_rate,
+        speakers=speaker_id_map,
+        num_speakers=num_speakers,
+        quantized=quantized,
+        description=description,
+    )
 
 
 class PiperOnnxEngine(TtsEngine):
@@ -48,8 +116,12 @@ class PiperOnnxEngine(TtsEngine):
         with self.config_path.open("r", encoding="utf-8") as f:
             self.config: dict[str, Any] = json.load(f)
 
-        audio_cfg = self.config.get("audio", {})
-        self.sample_rate: int = int(audio_cfg.get("sample_rate", 22050))
+        vid = voice_id or self.model_path.stem
+        self.metadata = build_piper_metadata(vid, self.model_path, self.config)
+        self.sample_rate: int = self.metadata.sample_rate
+        self.speaker_id_map: dict[str, int] = dict(self.metadata.speakers)
+        self.num_speakers: int = self.metadata.num_speakers
+
         inference_cfg = self.config.get("inference", {})
         self.default_noise_scale: float = float(inference_cfg.get("noise_scale", 0.667))
         self.default_length_scale: float = float(inference_cfg.get("length_scale", 1.0))
@@ -61,36 +133,6 @@ class PiperOnnxEngine(TtsEngine):
         )
         self.phoneme_map: dict[str, list[str] | str] = self.config.get("phoneme_map", {})
         self.phoneme_id_map: dict[str, list[int]] = self.config["phoneme_id_map"]
-
-        speaker_id_map = self.config.get("speaker_id_map") or {}
-        self.speaker_id_map: dict[str, int] = {
-            str(k): int(v) for k, v in speaker_id_map.items()
-        }
-        self.num_speakers: int = int(self.config.get("num_speakers", 1))
-
-        lang_cfg = self.config.get("language", {})
-        if isinstance(lang_cfg, dict):
-            language = str(lang_cfg.get("code") or self.espeak_voice or "en_US")
-        else:
-            language = str(lang_cfg or self.espeak_voice or "en_US")
-
-        dataset = str(self.config.get("dataset", "")).strip()
-        quality = str(audio_cfg.get("quality", "")).strip()
-        desc_parts = [p for p in (dataset, quality) if p]
-        description = f"Piper ONNX ({', '.join(desc_parts)})" if desc_parts else "Piper ONNX"
-
-        vid = voice_id or self.model_path.stem
-        self.metadata = VoiceMetadata(
-            id=vid,
-            engine="piper",
-            path=self.model_path,
-            language=language,
-            sample_rate=self.sample_rate,
-            speakers=self.speaker_id_map,
-            num_speakers=self.num_speakers,
-            quantized=detect_quantized_name_or_model(self.model_path),
-            description=description,
-        )
 
         if phonemizer is not None:
             self._phonemizer = phonemizer
